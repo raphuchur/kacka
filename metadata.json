@@ -1,0 +1,6 @@
+{
+  "name": "kacka",
+  "description": "1-Tap-SMS mit aktuellem Google-Maps-Standort für Alltagssituationen wie Gassigehen oder spontane Bier-Treffen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

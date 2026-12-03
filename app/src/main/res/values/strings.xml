@@ -1,0 +1,102 @@
+<resources>
+    <string name="app_name">kacka</string>
+    <string name="app_tagline">1-Tap-SMS mit Google-Maps-Standort</string>
+
+    <!-- Navigation -->
+    <string name="nav_actions">Aktionen</string>
+    <string name="nav_groups">Gruppen</string>
+    <string name="nav_history">Verlauf</string>
+
+    <!-- Actions Board -->
+    <string name="actions_header_subtitle">Tippe auf eine Kachel für sofortige Standort-SMS</string>
+    <string name="actions_new_situation">Neue Situation</string>
+    <string name="actions_tap_to_send">1-Tap senden</string>
+    <string name="actions_setup_recipient">Empfänger wählen</string>
+    <string name="actions_edit_cd">Situation bearbeiten</string>
+    <string name="actions_delete_cd">Situation löschen</string>
+    <string name="actions_gps_badge">GPS-Link</string>
+    <string name="actions_no_gps_badge">Nur Text</string>
+    <string name="actions_empty_title">Noch keine Situationen</string>
+    <string name="actions_empty_subtitle">Erstelle deine erste Schnell-Aktion über den Button unten rechts.</string>
+    <string name="actions_cancel_send">Abbrechen</string>
+    <string name="actions_status_locating">Standort wird ermittelt…</string>
+    <string name="actions_status_sending">SMS wird gesendet…</string>
+    <string name="actions_status_sent">SMS erfolgreich gesendet!</string>
+    <string name="actions_status_fallback">SMS-App wurde geöffnet</string>
+
+    <!-- Built-in Situations -->
+    <string name="builtin_dog_title">Mein Hund hat Häufchen gemacht.</string>
+    <string name="builtin_dog_subtitle">Standort per SMS an deine feste Kontaktperson</string>
+    <string name="builtin_dog_message">Mein Hund hat gerade ein Häufchen gemacht! Hier ist der Standort: {standort}</string>
+    <string name="builtin_beer_title">Beer Me!</string>
+    <string name="builtin_beer_subtitle">Standort &amp; Bier-Aufruf an deine Freundesgruppe</string>
+    <string name="builtin_beer_message">Beer Me! Zeit für ein kaltes Bier – komm her, ich bin hier: {standort}</string>
+    <string name="builtin_group_beer_crew">Bier-Crew</string>
+
+    <!-- Situation Editor -->
+    <string name="editor_title_new">Neue Situation</string>
+    <string name="editor_title_edit">Situation bearbeiten</string>
+    <string name="editor_label_title">Titel der Kachel</string>
+    <string name="editor_placeholder_title">z. B. Kaffee-Pause!</string>
+    <string name="editor_label_message">SMS-Nachricht</string>
+    <string name="editor_helper_message">Nutze {standort} für den Google-Maps-Link.</string>
+    <string name="editor_label_include_location">Google-Maps-Standort anhängen</string>
+    <string name="editor_label_target_type">Empfänger-Art</string>
+    <string name="editor_target_single">Einzelperson</string>
+    <string name="editor_target_group">Freundesgruppe</string>
+    <string name="editor_pick_from_contacts">Aus Kontakten wählen</string>
+    <string name="editor_manual_contact">Nummer manuell eingeben</string>
+    <string name="editor_contact_name">Name</string>
+    <string name="editor_contact_phone">Telefonnummer</string>
+    <string name="editor_select_group">Gruppe auswählen</string>
+    <string name="editor_no_groups_hint">Noch keine Gruppe angelegt – erstelle zuerst eine unter „Gruppen“.</string>
+    <string name="editor_label_color">Kachel-Farbe</string>
+    <string name="editor_label_icon">Symbol</string>
+    <string name="editor_save">Speichern</string>
+    <string name="editor_cancel">Abbrechen</string>
+    <string name="editor_delete">Löschen</string>
+
+    <!-- Groups & Contacts -->
+    <string name="groups_header_title">Freundesgruppen</string>
+    <string name="groups_header_subtitle">Verwalte Gruppen für schnelle Gruppen-SMS wie „Beer Me!“</string>
+    <string name="groups_new_group">Neue Gruppe</string>
+    <string name="groups_add_member_picker">Aus Kontakten</string>
+    <string name="groups_add_member_manual">Manuell</string>
+    <string name="groups_empty_members">Noch keine Freunde in dieser Gruppe.</string>
+    <string name="groups_empty_title">Keine Gruppen vorhanden</string>
+    <string name="groups_empty_subtitle">Lege eine Gruppe wie „Bier-Crew“ an und füge deine Freunde hinzu.</string>
+    <string name="groups_dialog_title">Neue Freundesgruppe</string>
+    <string name="groups_dialog_name_label">Gruppenname</string>
+    <string name="groups_dialog_name_hint">z. B. Bier-Crew, Hunde-WG</string>
+    <string name="groups_member_dialog_title">Freund hinzufügen</string>
+    <string name="groups_delete_group_cd">Gruppe löschen</string>
+    <string name="groups_remove_member_cd">Mitglied entfernen</string>
+
+    <!-- History -->
+    <string name="history_header_title">Sende-Verlauf</string>
+    <string name="history_header_subtitle">Alle ausgelösten kacka-Pings lokal gespeichert</string>
+    <string name="history_clear_all">Verlauf leeren</string>
+    <string name="history_empty_title">Noch keine Pings gesendet</string>
+    <string name="history_empty_subtitle">Sobald du auf eine Kachel tippst, erscheint dein Sendeprotokoll hier.</string>
+    <string name="history_open_maps">In Maps öffnen</string>
+    <string name="history_status_sent">Gesendet</string>
+    <string name="history_status_partial">Teilweise gesendet</string>
+    <string name="history_status_fallback">SMS-App geöffnet</string>
+    <string name="history_status_failed">Fehlgeschlagen</string>
+
+    <!-- Permission & Fallback Dialogs -->
+    <string name="dialog_missing_recipient_title">Empfänger fehlt noch</string>
+    <string name="dialog_missing_recipient_body">Bitte wähle zuerst eine Person aus deinen Kontakten oder füge Mitglieder zu deiner Gruppe hinzu, damit wir die SMS senden können.</string>
+    <string name="dialog_configure_now">Jetzt einrichten</string>
+    <string name="dialog_sms_fallback_title">SMS-Berechtigung nicht erteilt</string>
+    <string name="dialog_sms_fallback_body">Ohne direkte SMS-Berechtigung können wir die Nachricht nicht im Hintergrund verschicken. Möchtest du stattdessen deine SMS-App vorbefüllt öffnen?</string>
+    <string name="dialog_open_sms_app">In SMS-App öffnen</string>
+    <string name="dialog_no_location_title">Kein GPS-Standort gefunden</string>
+    <string name="dialog_no_location_body">Der aktuelle Standort konnte gerade nicht ermittelt werden (GPS aus oder kein Empfang). Möchtest du erneut suchen oder ohne Standort-Link senden?</string>
+    <string name="dialog_retry_location">Erneut suchen</string>
+    <string name="dialog_send_without_location">Ohne Standort senden</string>
+    <string name="cd_back">Zurück</string>
+    <string name="cd_close">Schließen</string>
+    <string name="cd_dog_illustration">Illustration eines fröhlichen Hundes im Park mit Standort-Pin</string>
+    <string name="cd_beer_illustration">Illustration zweier anstoßender Bierkrüge mit Standort-Pin</string>
+</resources>
