@@ -70,5 +70,10 @@ Das Repository (`https://github.com/raphuchur/kacka`) enthält einen GitHub-Acti
   - `version.properties` steuert `VERSION_MAJOR` und `VERSION_MINOR` (aktuell `1.0`).
   - Bei jedem Push entsteht automatisch `1.0.<GitHub-Run-Number>` als `versionName` (und `<GitHub-Run-Number>` als `versionCode`).
   - Bei einem Git-Tag wie `v1.2.0` wird exakt `1.2.0` verwendet.
-- **Automatisches GitHub Release:** Die kompilierte APK (`kacka-v*.apk`) wird automatisch als neues Release auf der [Releases-Seite](https://github.com/raphuchur/kacka/releases) veröffentlicht.
-- **Signatur:** Standardmäßig wird automatisch mit dem im Repo enthaltenen Debug-Keystore signiert, sodass Updates direkt drüberinstalliert werden können. Optional kannst du für Release-Builds die GitHub Repository Secrets `KEYSTORE_BASE64`, `STORE_PASSWORD` und `KEY_PASSWORD` hinterlegen.
+- **Automatisches GitHub Release:** Die signierte Release-APK (`kacka-v*.apk`) wird automatisch mit `apksigner` verifiziert und samt SHA-256-Zertifikats-Fingerprint auf der [Releases-Seite](https://github.com/raphuchur/kacka/releases) veröffentlicht.
+- **Update-fähige Release-Signierung (strikt):** Der Workflow nutzt verpflichtend diese GitHub Repository Secrets (bei fehlenden/falschen Secrets bricht der Build bewusst ab, damit keine inkompatible Debug-APK erscheint):
+  - `ANDROID_KEYSTORE_BASE64` (Base64-codierte Keystore-Datei)
+  - `ANDROID_KEYSTORE_PASSWORD` (Keystore-Passwort)
+  - `ANDROID_KEY_ALIAS` (Key-Alias – falls leer, wird der Alias automatisch erkannt)
+  - `ANDROID_KEY_PASSWORD` (Schlüssel-Passwort)
+- **Hinweis für Updates:** Alle Release-APKs tragen dauerhaft dieselbe Signatur und eine steigende `versionCode`-Nummer, sodass neue Versionen direkt drüberinstalliert werden können. Falls vorher noch eine ältere Debug-Testversion installiert war, muss diese einmalig deinstalliert werden.

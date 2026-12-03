@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   build-and-release:
-    name: APK bauen & veröffentlichen
+    name: Release-APK bauen & veröffentlichen
     runs-on: ubuntu-latest
 
     steps:
@@ -88,66 +88,116 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Signatur-Keystore vorbereiten
+      - name: Release-Keystore strikt prüfen & vorbereiten
         id: signing
         shell: bash
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
-            echo "build_variant=release" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=:app:assembleRelease" >> "$GITHUB_OUTPUT"
-            echo "apk_source=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
-            echo "Verwende Release-Signatur aus GitHub Secrets."
-          else
-            if [ -f "debug.keystore.base64" ]; then
-              base64 --decode debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=kacka,O=Private,C=DE"
-            fi
-            echo "build_variant=debug" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
-            echo "apk_source=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "Kein Release-Keystore in Secrets hinterlegt – baue signierte Debug-APK mit Projekt-Keystore."
+
+          MISSING=()
+          [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] && MISSING+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] && MISSING+=("ANDROID_KEYSTORE_PASSWORD")
+          [ -z "${ANDROID_KEY_PASSWORD:-}" ] && MISSING+=("ANDROID_KEY_PASSWORD")
+
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            echo "::error::Fehlende Release-Signatur-Secrets: ${MISSING[*]}. Build wird strikt abgebrochen, um inkompatible Updates zu verhindern."
+            exit 1
           fi
 
-      - name: Android APK kompilieren
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > my-upload-key.jks
+
+          if ! keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Keystore konnte nicht geöffnet werden. Bitte ANDROID_KEYSTORE_BASE64 und ANDROID_KEYSTORE_PASSWORD prüfen."
+            exit 1
+          fi
+
+          RESOLVED_ALIAS="$(printf '%s' "${ANDROID_KEY_ALIAS:-}" | xargs || true)"
+          if [ -z "$RESOLVED_ALIAS" ]; then
+            RESOLVED_ALIAS="$(keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+              | grep -E 'PrivateKeyEntry' | head -n 1 | cut -d',' -f1 | xargs || true)"
+            if [ -z "$RESOLVED_ALIAS" ]; then
+              echo "::error::Kein PrivateKeyEntry-Alias im Keystore gefunden. Bitte ANDROID_KEY_ALIAS prüfen."
+              exit 1
+            fi
+            echo "Key-Alias automatisch aus Keystore erkannt."
+          fi
+
+          if ! keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$RESOLVED_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Der angegebene Key-Alias aus ANDROID_KEY_ALIAS existiert nicht im Keystore."
+            exit 1
+          fi
+
+          # Gradle's release signingConfig erwartet den Alias "upload".
+          # Das Umbenennen passiert nur in der temporären CI-Kopie; privater Schlüssel & SHA-256 bleiben 100 % identisch.
+          if [ "${RESOLVED_ALIAS,,}" != "upload" ]; then
+            keytool -J-Duser.language=en -changealias \
+              -keystore my-upload-key.jks \
+              -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+              -alias "$RESOLVED_ALIAS" \
+              -destalias upload \
+              -keypass "$ANDROID_KEY_PASSWORD"
+          fi
+
+          if ! keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+            echo "::error::Release-Alias 'upload' konnte in der CI-Keystore-Kopie nicht verifiziert werden."
+            exit 1
+          fi
+
+          echo "Release-Keystore erfolgreich validiert."
+
+      - name: Signierte Release-APK kompilieren
         shell: bash
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           APP_VERSION_CODE: ${{ steps.version.outputs.version_code }}
           APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
-          gradle ${{ steps.signing.outputs.gradle_task }} \
+          gradle :app:assembleRelease \
             -PappVersionCode="${{ steps.version.outputs.version_code }}" \
             -PappVersionName="${{ steps.version.outputs.version_name }}" \
             --no-daemon
 
-      - name: APK für Release benennen
+      - name: APK verifizieren & für Release benennen
         id: package
         shell: bash
         run: |
           set -euo pipefail
+          APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SOURCE" ]; then
+            echo "::error::Erwartete Release-APK wurde nicht gefunden: $APK_SOURCE"
+            exit 1
+          fi
+
           mkdir -p release-dist
           APK_NAME="kacka-v${{ steps.version.outputs.version_name }}.apk"
-          cp "${{ steps.signing.outputs.apk_source }}" "release-dist/${APK_NAME}"
-          echo "apk_path=release-dist/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          APK_PATH="release-dist/${APK_NAME}"
+          cp "$APK_SOURCE" "$APK_PATH"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          CERT_SHA256="unbekannt"
+          if [ -n "${APKSIGNER:-}" ]; then
+            VERIFY_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK_PATH")"
+            echo "$VERIFY_OUTPUT"
+            CERT_SHA256="$(printf '%s\n' "$VERIFY_OUTPUT" | grep -i 'SHA-256 digest:' | head -n 1 | awk '{print $NF}')"
+          fi
+
+          echo "apk_path=${APK_PATH}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
-          ls -lh "release-dist/${APK_NAME}"
+          echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK_PATH"
+
+      - name: Temporären Keystore sicher entfernen
+        if: always()
+        shell: bash
+        run: rm -f my-upload-key.jks
 
       - name: APK als Workflow-Artefakt speichern
         uses: actions/upload-artifact@v4
@@ -164,10 +214,11 @@ jobs:
           generate_release_notes: true
           make_latest: true
           body: |
-            Automatischer Build aus Commit `${{ github.sha }}`.
+            Automatischer Release-Build aus Commit `${{ github.sha }}`.
 
             - **Version:** `${{ steps.version.outputs.version_name }}` (`versionCode: ${{ steps.version.outputs.version_code }}`)
-            - **Build-Typ:** `${{ steps.signing.outputs.build_variant }}`
-            - **Installation:** Lade `${{ steps.package.outputs.apk_name }}` herunter und installiere die APK direkt auf deinem Android-Gerät.
+            - **Build-Typ:** `release` (update-fähig signiert)
+            - **Zertifikat (SHA-256):** `${{ steps.package.outputs.cert_sha256 }}`
+            - **Installation / Update:** Lade `${{ steps.package.outputs.apk_name }}` herunter und installiere sie direkt über eine bestehende Release-Version (bei erstmaligem Wechsel von einer früheren Debug-APK diese einmalig deinstallieren).
           files: |
             ${{ steps.package.outputs.apk_path }}
