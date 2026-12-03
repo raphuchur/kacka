@@ -117,19 +117,22 @@ jobs:
           fi
 
           RESOLVED_ALIAS="$(printf '%s' "${ANDROID_KEY_ALIAS:-}" | xargs || true)"
-          if [ -z "$RESOLVED_ALIAS" ]; then
-            RESOLVED_ALIAS="$(keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-              | grep -E 'PrivateKeyEntry' | head -n 1 | cut -d',' -f1 | xargs || true)"
-            if [ -z "$RESOLVED_ALIAS" ]; then
-              echo "::error::Kein PrivateKeyEntry-Alias im Keystore gefunden. Bitte ANDROID_KEY_ALIAS prüfen."
+          if [ -z "$RESOLVED_ALIAS" ] || ! keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$RESOLVED_ALIAS" >/dev/null 2>&1; then
+            ALL_ALIASES="$(keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+              | grep -E 'PrivateKeyEntry' | cut -d',' -f1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)"
+            ALIAS_COUNT="$(printf '%s\n' "$ALL_ALIASES" | grep -c . || true)"
+
+            if [ "$ALIAS_COUNT" -eq 1 ]; then
+              if [ -n "$RESOLVED_ALIAS" ]; then
+                echo "::warning::ANDROID_KEY_ALIAS passte nicht zu einem Eintrag im Keystore – der einzige PrivateKeyEntry-Schlüssel im Keystore wird automatisch verwendet."
+              else
+                echo "Key-Alias automatisch aus Keystore erkannt."
+              fi
+              RESOLVED_ALIAS="$(printf '%s\n' "$ALL_ALIASES" | head -n 1)"
+            else
+              echo "::error::Der angegebene Key-Alias aus ANDROID_KEY_ALIAS existiert nicht im Keystore (gefundene PrivateKey-Einträge: ${ALIAS_COUNT}). Bitte exakten Alias aus 'keytool -list -keystore <datei>.jks' in ANDROID_KEY_ALIAS eintragen."
               exit 1
             fi
-            echo "Key-Alias automatisch aus Keystore erkannt."
-          fi
-
-          if ! keytool -J-Duser.language=en -list -keystore my-upload-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$RESOLVED_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Der angegebene Key-Alias aus ANDROID_KEY_ALIAS existiert nicht im Keystore."
-            exit 1
           fi
 
           # Gradle's release signingConfig erwartet den Alias "upload".
