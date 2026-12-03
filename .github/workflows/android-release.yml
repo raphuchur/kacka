@@ -72,12 +72,16 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Android SDK einrichten & Lizenzen akzeptieren
-        uses: android-actions/setup-android@v3
-
       - name: Android SDK-Lizenzen akzeptieren
         shell: bash
-        run: yes | sdkmanager --licenses > /dev/null || true
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
+          echo "Verwende Android SDK unter: $SDK_ROOT"
+          if [ -n "${SDKMANAGER:-}" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+          fi
 
       - name: Gradle-Caching einrichten
         uses: gradle/actions/setup-gradle@v4
