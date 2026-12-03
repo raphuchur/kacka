@@ -4,6 +4,7 @@ import com.example.data.local.GroupWithMembers
 import com.example.data.local.PingLogEntity
 import com.example.data.local.SituationEntity
 import com.example.service.LocationFix
+import com.example.service.ReleaseInfo
 import com.example.service.SmsRecipient
 
 enum class KackaTab {
@@ -33,6 +34,25 @@ sealed interface DispatchPhase {
     data class Error(val situationId: Long, val title: String, val reason: String) : DispatchPhase
 }
 
+sealed interface UpdatePhase {
+    data object Idle : UpdatePhase
+    data object Checking : UpdatePhase
+    data class Available(val release: ReleaseInfo) : UpdatePhase
+    data class Downloading(
+        val release: ReleaseInfo,
+        val downloadedBytes: Long,
+        val totalBytes: Long
+    ) : UpdatePhase
+    data class ReadyToInstall(
+        val release: ReleaseInfo,
+        val apkFilePath: String
+    ) : UpdatePhase
+    data class Error(
+        val release: ReleaseInfo?,
+        val message: String
+    ) : UpdatePhase
+}
+
 sealed interface KackaDialogState {
     data object None : KackaDialogState
     data class MissingRecipient(val situation: SituationEntity) : KackaDialogState
@@ -48,6 +68,10 @@ sealed interface KackaDialogState {
         val recipients: List<SmsRecipient>,
         val allowDirectSms: Boolean
     ) : KackaDialogState
+    data class InstallPermissionPrompt(
+        val release: ReleaseInfo,
+        val apkFilePath: String
+    ) : KackaDialogState
 }
 
 data class PermissionRequestEvent(
@@ -60,6 +84,8 @@ data class KackaUiState(
     val groups: List<GroupWithMembers> = emptyList(),
     val pingLogs: List<PingLogEntity> = emptyList(),
     val dispatchPhase: DispatchPhase = DispatchPhase.Idle,
+    val updatePhase: UpdatePhase = UpdatePhase.Idle,
+    val currentVersionName: String = "",
     val dialogState: KackaDialogState = KackaDialogState.None,
     val isEditorOpen: Boolean = false,
     val editingSituation: SituationEntity? = null,

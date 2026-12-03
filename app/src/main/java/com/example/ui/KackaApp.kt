@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.service.ContactPickerHelper
@@ -123,6 +127,19 @@ fun KackaApp(
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearSnackbar()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -228,6 +245,14 @@ fun KackaApp(
                                 ActionsScreen(
                                     situations = uiState.situations,
                                     dispatchPhase = uiState.dispatchPhase,
+                                    updatePhase = uiState.updatePhase,
+                                    currentVersionName = uiState.currentVersionName,
+                                    onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                                    onStartUpdateDownload = viewModel::startUpdateDownload,
+                                    onCancelUpdateDownload = viewModel::cancelUpdateDownload,
+                                    onInstallUpdate = viewModel::installDownloadedApk,
+                                    onOpenReleaseInBrowser = viewModel::openReleaseInBrowser,
+                                    onDismissUpdateBanner = viewModel::dismissUpdateBanner,
                                     onTriggerSituation = viewModel::triggerSituation,
                                     onEditSituation = viewModel::openEditSituationEditor,
                                     onCancelDispatch = viewModel::cancelActiveDispatch,
@@ -360,6 +385,35 @@ fun KackaApp(
                             modifier = Modifier.testTag("dialog_send_without_location_button")
                         ) {
                             Text(stringResource(R.string.dialog_send_without_location))
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        TextButton(onClick = viewModel::dismissDialog) {
+                            Text(stringResource(R.string.editor_cancel))
+                        }
+                    }
+                }
+            )
+        }
+        is KackaDialogState.InstallPermissionPrompt -> {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissDialog,
+                title = { Text(stringResource(R.string.update_permission_dialog_title)) },
+                text = { Text(stringResource(R.string.update_permission_dialog_body)) },
+                confirmButton = {
+                    Button(
+                        onClick = viewModel::openInstallPermissionSettingsFromDialog,
+                        modifier = Modifier.testTag("dialog_open_install_settings_button")
+                    ) {
+                        Text(stringResource(R.string.update_permission_open_settings))
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(
+                            onClick = { viewModel.openReleaseInBrowser(dialog.release.htmlUrl) },
+                            modifier = Modifier.testTag("dialog_open_release_browser_button")
+                        ) {
+                            Text(stringResource(R.string.update_open_browser))
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                         TextButton(onClick = viewModel::dismissDialog) {

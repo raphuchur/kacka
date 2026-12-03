@@ -12,11 +12,16 @@ import com.example.data.local.PingStatus
 import com.example.data.local.SituationEntity
 import com.example.data.local.TargetType
 import com.example.data.repository.KackaRepository
+import com.example.service.AppUpdateService
 import com.example.service.LocationFix
 import com.example.service.LocationService
+import com.example.service.ReleaseInfo
 import com.example.service.SmsDispatchService
 import com.example.service.SmsRecipient
+import com.example.service.UpdateCheckResult
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,11 +37,13 @@ import kotlinx.coroutines.launch
 class KackaViewModel(
     private val repository: KackaRepository,
     private val locationService: LocationService,
-    private val smsDispatchService: SmsDispatchService
+    private val smsDispatchService: SmsDispatchService,
+    private val appUpdateService: AppUpdateService
 ) : ViewModel() {
 
     private val selectedTab = MutableStateFlow(KackaTab.ACTIONS)
     private val dispatchPhase = MutableStateFlow<DispatchPhase>(DispatchPhase.Idle)
+    private val updatePhase = MutableStateFlow<UpdatePhase>(UpdatePhase.Idle)
     private val dialogState = MutableStateFlow<KackaDialogState>(KackaDialogState.None)
     private val isEditorOpen = MutableStateFlow(false)
     private val editingSituation = MutableStateFlow<SituationEntity?>(null)
@@ -48,10 +55,13 @@ class KackaViewModel(
     private var pendingSituationAfterPermissions: SituationEntity? = null
     private var pendingRecipientsAfterPermissions: List<SmsRecipient> = emptyList()
     private var dispatchJob: Job? = null
+    private var updateDownloadJob: Job? = null
+    private var awaitingInstallPermission: Boolean = false
 
     private data class LocalControlsState(
         val tab: KackaTab,
         val dispatchPhase: DispatchPhase,
+        val updatePhase: UpdatePhase,
         val dialogState: KackaDialogState,
         val isEditorOpen: Boolean,
         val editingSituation: SituationEntity?,
@@ -68,6 +78,7 @@ class KackaViewModel(
         LocalControlsState(
             tab = tab,
             dispatchPhase = phase,
+            updatePhase = UpdatePhase.Idle,
             dialogState = dialog,
             isEditorOpen = editorOpen,
             editingSituation = editing,
@@ -75,6 +86,8 @@ class KackaViewModel(
         )
     }.combine(snackbarMessage) { controls, snack ->
         controls.copy(snackbarMessage = snack)
+    }.combine(updatePhase) { controls, updPhase ->
+        controls.copy(updatePhase = updPhase)
     }
 
     val uiState: StateFlow<KackaUiState> = combine(
@@ -93,6 +106,8 @@ class KackaViewModel(
             groups = groups,
             pingLogs = logs,
             dispatchPhase = controls.dispatchPhase,
+            updatePhase = controls.updatePhase,
+            currentVersionName = appUpdateService.currentVersionName,
             dialogState = controls.dialogState,
             isEditorOpen = controls.isEditorOpen,
             editingSituation = controls.editingSituation,
@@ -101,12 +116,18 @@ class KackaViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = KackaUiState()
+        initialValue = KackaUiState(currentVersionName = appUpdateService.currentVersionName)
     )
 
     init {
         viewModelScope.launch {
             repository.ensureStarterDataSeeded()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            appUpdateService.cleanupStaleApks()
+            if (appUpdateService.isDailyCheckDue()) {
+                checkForUpdates(manual = false)
+            }
         }
     }
 
@@ -620,14 +641,150 @@ class KackaViewModel(
         }
     }
 
+    fun checkForUpdates(manual: Boolean) {
+        if (updatePhase.value is UpdatePhase.Checking || updatePhase.value is UpdatePhase.Downloading) {
+            return
+        }
+        viewModelScope.launch {
+            updatePhase.value = UpdatePhase.Checking
+            when (val result = appUpdateService.checkForUpdate()) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    updatePhase.value = UpdatePhase.Available(result.release)
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    updatePhase.value = UpdatePhase.Idle
+                    if (manual) {
+                        snackbarMessage.value = "kacka v${result.currentVersion} ist aktuell."
+                    }
+                }
+                is UpdateCheckResult.Failed -> {
+                    updatePhase.value = UpdatePhase.Idle
+                    if (manual) {
+                        snackbarMessage.value = "Update-Prüfung fehlgeschlagen: ${result.reason}"
+                    }
+                }
+            }
+        }
+    }
+
+    fun startUpdateDownload(release: ReleaseInfo) {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            updatePhase.value = UpdatePhase.Downloading(
+                release = release,
+                downloadedBytes = 0L,
+                totalBytes = release.apkSizeBytes
+            )
+            try {
+                val apkFile = appUpdateService.downloadApk(release) { downloaded, total ->
+                    updatePhase.value = UpdatePhase.Downloading(
+                        release = release,
+                        downloadedBytes = downloaded,
+                        totalBytes = total
+                    )
+                }
+                updatePhase.value = UpdatePhase.ReadyToInstall(release, apkFile.absolutePath)
+                installDownloadedApk(release, apkFile.absolutePath)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: Exception) {
+                updatePhase.value = UpdatePhase.Error(
+                    release = release,
+                    message = ex.localizedMessage ?: "APK-Download fehlgeschlagen."
+                )
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        val current = updatePhase.value as? UpdatePhase.Downloading
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        viewModelScope.launch(Dispatchers.IO) {
+            appUpdateService.clearAllCachedApks()
+        }
+        updatePhase.value = if (current != null) {
+            UpdatePhase.Available(current.release)
+        } else {
+            UpdatePhase.Idle
+        }
+        snackbarMessage.value = "Download abgebrochen."
+    }
+
+    fun installDownloadedApk(release: ReleaseInfo, apkFilePath: String) {
+        val file = File(apkFilePath)
+        if (!file.exists()) {
+            updatePhase.value = UpdatePhase.Available(release)
+            snackbarMessage.value = "APK wurde bereits bereinigt – bitte erneut laden."
+            return
+        }
+        if (!appUpdateService.canRequestPackageInstalls()) {
+            awaitingInstallPermission = true
+            dialogState.value = KackaDialogState.InstallPermissionPrompt(release, apkFilePath)
+            return
+        }
+        awaitingInstallPermission = false
+        val started = appUpdateService.launchApkInstaller(file)
+        if (!started) {
+            updatePhase.value = UpdatePhase.Error(
+                release = release,
+                message = "Android-Installer konnte nicht gestartet werden."
+            )
+        }
+    }
+
+    fun openInstallPermissionSettingsFromDialog() {
+        dialogState.value = KackaDialogState.None
+        if (!appUpdateService.openUnknownSourcesSettings()) {
+            snackbarMessage.value = "Einstellungen konnten nicht geöffnet werden."
+        }
+    }
+
+    fun openReleaseInBrowser(url: String) {
+        dialogState.value = KackaDialogState.None
+        if (!appUpdateService.openReleaseInBrowser(url)) {
+            snackbarMessage.value = "Browser konnte nicht geöffnet werden."
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        awaitingInstallPermission = false
+        updatePhase.value = UpdatePhase.Idle
+        viewModelScope.launch(Dispatchers.IO) {
+            appUpdateService.clearAllCachedApks()
+        }
+    }
+
+    fun onAppResumed() {
+        val ready = updatePhase.value as? UpdatePhase.ReadyToInstall
+        if (awaitingInstallPermission && ready != null) {
+            awaitingInstallPermission = false
+            if (appUpdateService.canRequestPackageInstalls()) {
+                installDownloadedApk(ready.release, ready.apkFilePath)
+                return
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            appUpdateService.cleanupStaleApks()
+        }
+    }
+
     class Factory(
         private val repository: KackaRepository,
         private val locationService: LocationService,
-        private val smsDispatchService: SmsDispatchService
+        private val smsDispatchService: SmsDispatchService,
+        private val appUpdateService: AppUpdateService
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return KackaViewModel(repository, locationService, smsDispatchService) as T
+            return KackaViewModel(
+                repository = repository,
+                locationService = locationService,
+                smsDispatchService = smsDispatchService,
+                appUpdateService = appUpdateService
+            ) as T
         }
     }
 }

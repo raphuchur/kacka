@@ -100,4 +100,17 @@
     <string name="dialog_send_without_location">Ohne Standort senden</string>
     <string name="cd_back">Zurück</string>
     <string name="cd_close">Schließen</string>
+
+    <!-- Auto-Update -->
+    <string name="update_check_cd">Nach App-Updates suchen</string>
+    <string name="update_available_title">Update verfügbar</string>
+    <string name="update_download_install">Update laden</string>
+    <string name="update_install_now">Jetzt installieren</string>
+    <string name="update_later">Später</string>
+    <string name="update_cancel_download">Abbrechen</string>
+    <string name="update_downloading">APK wird geladen…</string>
+    <string name="update_open_browser">Im Browser laden</string>
+    <string name="update_permission_dialog_title">Installation aus dieser Quelle erlauben</string>
+    <string name="update_permission_dialog_body">Damit kacka das heruntergeladene Update direkt installieren kann, erlaube einmalig „Apps aus dieser Quelle installieren“ in den Android-Einstellungen.</string>
+    <string name="update_permission_open_settings">Einstellungen öffnen</string>
 </resources>

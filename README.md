@@ -18,6 +18,7 @@ Zusätzlich kannst du:
 - **Eigene Situationen erstellen & bearbeiten** (Titel, Nachrichtentext mit `{standort}`-Platzhalter, Emoji, Akzentfarbe, GPS an/aus, Einzelperson oder Gruppe).
 - **Freundesgruppen verwalten** und Kontakte bequem über den Android-Kontakt-Picker oder manuell hinzufügen.
 - **Im Sende-Verlauf nachsehen**, wann welche SMS mit welchem Standortlink ausgelöst wurde.
+- **Schlankes Auto-Update:** Prüft maximal einmal täglich beim App-Start sowie jederzeit manuell über das Update-Symbol im Header auf neue GitHub Releases, lädt die neue APK direkt in der App herunter und löscht alte/ungenutzte APK-Dateien automatisch aus dem App-Cache.
 
 ---
 
@@ -38,6 +39,7 @@ Zusätzlich kannst du:
 - Beim ersten Auslösen fragt Android nach der **Standort-** und **SMS-Berechtigung**.
 - Falls du die direkte SMS-Berechtigung nicht erteilen möchtest, bietet die App automatisch an, deine Standard-SMS-App vorbefüllt zu öffnen.
 - Über **„+ Neue Situation“** kannst du jederzeit weitere Kacheln anlegen.
+- Über das **Update-Symbol** rechts oben kannst du jederzeit prüfen, ob auf GitHub eine neue Version bereitliegt.
 
 ---
 
@@ -53,11 +55,12 @@ Diese App ist ein **reines privates Spaßprojekt** ohne kommerzielle Absicht und
 ## Datenschutz (kurz & knapp)
 
 - **100 % lokal:** Alle deine Situationen, Kontakte, Gruppen und der Sende-Verlauf bleiben ausschließlich lokal auf deinem Gerät (SQLite/Room-Datenbank).
-- **Keine Server, kein Tracking:** Es gibt kein Benutzerkonto, keine Cloud-Synchronisierung, keine Analyse-Tracker und keine Werbung.
+- **Keine eigenen Server, kein Tracking:** Es gibt kein Benutzerkonto, keine Cloud-Synchronisierung, keine Analyse-Tracker und keine Werbung. Lediglich für die optionale Update-Prüfung ruft die App einmal täglich (oder auf deinen Tipp) die öffentliche GitHub-Releases-API dieses Repositories auf.
 - **Berechtigungen nur bei Bedarf:**
   - **Standort (GPS):** Wird nur in dem Moment abgefragt, in dem du eine Situation mit Standort auslöst, um den Google-Maps-Link in deine SMS einzufügen.
   - **SMS senden:** Wird nur genutzt, um deine ausgelöste Nachricht an die von dir festgelegten Empfänger zu schicken.
   - **Kontakte:** Die App fordert keinen Vollzugriff auf dein Adressbuch an – sie nutzt den Android-Kontakt-Picker, sodass immer nur der eine von dir ausgewählte Kontakt übergeben wird.
+  - **Internet & App-Updates:** Nur zum Prüfen und Herunterladen neuer Releases von GitHub (`raphuchur/kacka`); temporäre APK-Dateien werden automatisch wieder aus dem App-Cache gelöscht.
 
 ---
 

@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.local.KackaDatabase
 import com.example.data.repository.KackaRepository
+import com.example.service.AppUpdateService
 import com.example.service.LocationService
 import com.example.service.SmsDispatchService
 import com.example.ui.KackaApp
@@ -22,10 +23,12 @@ class MainActivity : ComponentActivity() {
         val repository = KackaRepository(database.kackaDao())
         val locationService = LocationService(applicationContext)
         val smsDispatchService = SmsDispatchService(applicationContext)
+        val appUpdateService = AppUpdateService(applicationContext)
         val factory = KackaViewModel.Factory(
             repository = repository,
             locationService = locationService,
-            smsDispatchService = smsDispatchService
+            smsDispatchService = smsDispatchService,
+            appUpdateService = appUpdateService
         )
 
         setContent {

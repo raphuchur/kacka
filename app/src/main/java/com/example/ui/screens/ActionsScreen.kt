@@ -33,7 +33,9 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,9 +61,12 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.SituationEntity
 import com.example.data.local.TargetType
+import com.example.service.ReleaseInfo
 import com.example.ui.DispatchPhase
 import com.example.ui.SituationUiModel
+import com.example.ui.UpdatePhase
 import com.example.ui.components.DispatchStatusBanner
+import com.example.ui.components.UpdateBanner
 import com.example.ui.situationIconForKey
 import com.example.ui.theme.tileColorForKey
 
@@ -69,6 +74,14 @@ import com.example.ui.theme.tileColorForKey
 fun ActionsScreen(
     situations: List<SituationUiModel>,
     dispatchPhase: DispatchPhase,
+    updatePhase: UpdatePhase,
+    currentVersionName: String,
+    onCheckForUpdates: () -> Unit,
+    onStartUpdateDownload: (ReleaseInfo) -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onInstallUpdate: (ReleaseInfo, String) -> Unit,
+    onOpenReleaseInBrowser: (String) -> Unit,
+    onDismissUpdateBanner: () -> Unit,
     onTriggerSituation: (SituationEntity) -> Unit,
     onEditSituation: (SituationEntity) -> Unit,
     onCancelDispatch: () -> Unit,
@@ -96,8 +109,30 @@ fun ActionsScreen(
             item(span = { GridItemSpan(columns) }) {
                 ActionsHeader(
                     configuredCount = situations.count { it.isConfigured },
-                    totalCount = situations.size
+                    totalCount = situations.size,
+                    currentVersionName = currentVersionName,
+                    isCheckingUpdate = updatePhase is UpdatePhase.Checking,
+                    hasUpdateBadge = updatePhase is UpdatePhase.Available || updatePhase is UpdatePhase.ReadyToInstall,
+                    onCheckForUpdates = onCheckForUpdates
                 )
+            }
+
+            if (updatePhase is UpdatePhase.Available ||
+                updatePhase is UpdatePhase.Downloading ||
+                updatePhase is UpdatePhase.ReadyToInstall ||
+                updatePhase is UpdatePhase.Error
+            ) {
+                item(span = { GridItemSpan(columns) }) {
+                    UpdateBanner(
+                        phase = updatePhase,
+                        currentVersion = currentVersionName,
+                        onStartDownload = onStartUpdateDownload,
+                        onCancelDownload = onCancelUpdateDownload,
+                        onInstallReady = onInstallUpdate,
+                        onOpenInBrowser = onOpenReleaseInBrowser,
+                        onDismiss = onDismissUpdateBanner
+                    )
+                }
             }
 
             if (dispatchPhase !is DispatchPhase.Idle) {
@@ -140,7 +175,11 @@ fun ActionsScreen(
 @Composable
 private fun ActionsHeader(
     configuredCount: Int,
-    totalCount: Int
+    totalCount: Int,
+    currentVersionName: String,
+    isCheckingUpdate: Boolean,
+    hasUpdateBadge: Boolean,
+    onCheckForUpdates: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -152,33 +191,73 @@ private fun ActionsHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Sms,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (currentVersionName.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "$configuredCount/$totalCount bereit",
-                        style = MaterialTheme.typography.labelMedium
+                        text = "v$currentVersionName",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp)
                     )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sms,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "$configuredCount/$totalCount bereit",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onCheckForUpdates,
+                    enabled = !isCheckingUpdate,
+                    modifier = Modifier.testTag("check_updates_button")
+                ) {
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdateAlt,
+                            contentDescription = stringResource(R.string.update_check_cd),
+                            tint = if (hasUpdateBadge) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
