@@ -56,13 +56,6 @@ sealed interface UpdatePhase {
 sealed interface KackaDialogState {
     data object None : KackaDialogState
     data class MissingRecipient(val situation: SituationEntity) : KackaDialogState
-    data class SmsFallbackPrompt(
-        val situation: SituationEntity,
-        val recipients: List<SmsRecipient>,
-        val messageBody: String,
-        val locationFix: LocationFix?,
-        val reason: String
-    ) : KackaDialogState
     data class NoLocationPrompt(
         val situation: SituationEntity,
         val recipients: List<SmsRecipient>,

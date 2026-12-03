@@ -57,6 +57,7 @@ class KackaViewModel(
     private var dispatchJob: Job? = null
     private var updateDownloadJob: Job? = null
     private var awaitingInstallPermission: Boolean = false
+    private var smsPermissionDeniedInSession: Boolean = false
 
     private data class LocalControlsState(
         val tab: KackaTab,
@@ -305,12 +306,13 @@ class KackaViewModel(
                 return@launch
             }
 
+            val hasSmsAlready = smsDispatchService.hasSendSmsPermission()
             val permissionsToRequest = buildList {
                 if (situation.includeLocation && !locationService.hasLocationPermission()) {
                     add(Manifest.permission.ACCESS_FINE_LOCATION)
                     add(Manifest.permission.ACCESS_COARSE_LOCATION)
                 }
-                if (!smsDispatchService.hasSendSmsPermission()) {
+                if (!hasSmsAlready && !smsPermissionDeniedInSession) {
                     add(Manifest.permission.SEND_SMS)
                 }
             }
@@ -323,7 +325,7 @@ class KackaViewModel(
                 startDispatch(
                     situation = situation,
                     recipients = recipients,
-                    allowDirectSms = true,
+                    allowDirectSms = hasSmsAlready,
                     skipLocation = false
                 )
             }
@@ -341,6 +343,10 @@ class KackaViewModel(
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         val hasSms = smsDispatchService.hasSendSmsPermission() ||
             results[Manifest.permission.SEND_SMS] == true
+
+        if (results.containsKey(Manifest.permission.SEND_SMS) && !hasSms) {
+            smsPermissionDeniedInSession = true
+        }
 
         if (situation.includeLocation && !hasLocation) {
             dialogState.value = KackaDialogState.NoLocationPrompt(
@@ -401,40 +407,40 @@ class KackaViewModel(
         snackbarMessage.value = "Versand abgebrochen."
     }
 
-    fun launchSmsAppFallbackFromDialog() {
-        val prompt = dialogState.value as? KackaDialogState.SmsFallbackPrompt ?: return
-        dialogState.value = KackaDialogState.None
-
-        val opened = smsDispatchService.openSmsAppFallback(prompt.recipients, prompt.messageBody)
-        viewModelScope.launch {
-            val summary = formatRecipientSummary(prompt.recipients)
-            repository.recordPingLog(
-                PingLogEntity(
-                    situationTitle = prompt.situation.title,
-                    recipientSummary = summary,
-                    recipientCount = prompt.recipients.size,
-                    messageBody = prompt.messageBody,
-                    latitude = prompt.locationFix?.latitude,
-                    longitude = prompt.locationFix?.longitude,
-                    mapsUrl = prompt.locationFix?.mapsUrl,
-                    status = if (opened) PingStatus.FALLBACK_OPENED else PingStatus.FAILED,
-                    statusDetail = if (opened) "In SMS-App vorbefüllt geöffnet" else "Keine SMS-App gefunden"
-                )
+    private suspend fun openSmsAppFallbackDirectly(
+        situation: SituationEntity,
+        recipients: List<SmsRecipient>,
+        messageBody: String,
+        locationFix: LocationFix?
+    ) {
+        val opened = smsDispatchService.openSmsAppFallback(recipients, messageBody)
+        val summary = formatRecipientSummary(recipients)
+        repository.recordPingLog(
+            PingLogEntity(
+                situationTitle = situation.title,
+                recipientSummary = summary,
+                recipientCount = recipients.size,
+                messageBody = messageBody,
+                latitude = locationFix?.latitude,
+                longitude = locationFix?.longitude,
+                mapsUrl = locationFix?.mapsUrl,
+                status = if (opened) PingStatus.FALLBACK_OPENED else PingStatus.FAILED,
+                statusDetail = if (opened) "In SMS-App vorbefüllt geöffnet" else "Keine SMS-App gefunden"
             )
-            if (opened) {
-                dispatchPhase.value = DispatchPhase.Completed(
-                    situationId = prompt.situation.id,
-                    title = prompt.situation.title,
-                    summary = "SMS-App für $summary geöffnet",
-                    mapsUrl = prompt.locationFix?.mapsUrl
-                )
-            } else {
-                dispatchPhase.value = DispatchPhase.Error(
-                    situationId = prompt.situation.id,
-                    title = prompt.situation.title,
-                    reason = "Auf diesem Gerät wurde keine SMS-App gefunden."
-                )
-            }
+        )
+        if (opened) {
+            dispatchPhase.value = DispatchPhase.Completed(
+                situationId = situation.id,
+                title = situation.title,
+                summary = "SMS-App für $summary geöffnet",
+                mapsUrl = locationFix?.mapsUrl
+            )
+        } else {
+            dispatchPhase.value = DispatchPhase.Error(
+                situationId = situation.id,
+                title = situation.title,
+                reason = "Auf diesem Gerät wurde keine SMS-App gefunden."
+            )
         }
     }
 
@@ -447,14 +453,17 @@ class KackaViewModel(
         dispatchJob?.cancel()
         dispatchJob = viewModelScope.launch {
             try {
+                val canSendDirectly = allowDirectSms && smsDispatchService.hasSendSmsPermission()
                 var locationFix: LocationFix? = null
                 if (situation.includeLocation && !skipLocation) {
                     dispatchPhase.value = DispatchPhase.Locating(situation.id, situation.title)
                     val startedAt = System.currentTimeMillis()
                     locationFix = locationService.fetchCurrentLocation()
-                    val elapsed = System.currentTimeMillis() - startedAt
-                    if (elapsed < 900L) {
-                        delay(900L - elapsed)
+                    if (canSendDirectly) {
+                        val elapsed = System.currentTimeMillis() - startedAt
+                        if (elapsed < 900L) {
+                            delay(900L - elapsed)
+                        }
                     }
                     if (locationFix == null) {
                         dispatchPhase.value = DispatchPhase.Idle
@@ -465,7 +474,7 @@ class KackaViewModel(
                         )
                         return@launch
                     }
-                } else {
+                } else if (canSendDirectly) {
                     dispatchPhase.value = DispatchPhase.Locating(situation.id, situation.title)
                     delay(700L)
                 }
@@ -475,14 +484,12 @@ class KackaViewModel(
                     mapsUrl = locationFix?.mapsUrl
                 )
 
-                if (!allowDirectSms || !smsDispatchService.hasSendSmsPermission()) {
-                    dispatchPhase.value = DispatchPhase.Idle
-                    dialogState.value = KackaDialogState.SmsFallbackPrompt(
+                if (!canSendDirectly) {
+                    openSmsAppFallbackDirectly(
                         situation = situation,
                         recipients = recipients,
                         messageBody = messageBody,
-                        locationFix = locationFix,
-                        reason = "Direkte SMS-Berechtigung wurde nicht erteilt."
+                        locationFix = locationFix
                     )
                     return@launch
                 }
@@ -497,26 +504,11 @@ class KackaViewModel(
                 val summary = formatRecipientSummary(recipients)
 
                 if (result.sentCount == 0) {
-                    repository.recordPingLog(
-                        PingLogEntity(
-                            situationTitle = situation.title,
-                            recipientSummary = summary,
-                            recipientCount = recipients.size,
-                            messageBody = messageBody,
-                            latitude = locationFix?.latitude,
-                            longitude = locationFix?.longitude,
-                            mapsUrl = locationFix?.mapsUrl,
-                            status = PingStatus.FAILED,
-                            statusDetail = result.errorDetail ?: "Direktversand nicht möglich"
-                        )
-                    )
-                    dispatchPhase.value = DispatchPhase.Idle
-                    dialogState.value = KackaDialogState.SmsFallbackPrompt(
+                    openSmsAppFallbackDirectly(
                         situation = situation,
                         recipients = recipients,
                         messageBody = messageBody,
-                        locationFix = locationFix,
-                        reason = result.errorDetail ?: "Direktversand fehlgeschlagen."
+                        locationFix = locationFix
                     )
                     return@launch
                 }

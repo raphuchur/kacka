@@ -343,28 +343,6 @@ fun KackaApp(
                 }
             )
         }
-        is KackaDialogState.SmsFallbackPrompt -> {
-            AlertDialog(
-                onDismissRequest = viewModel::dismissDialog,
-                title = { Text(stringResource(R.string.dialog_sms_fallback_title)) },
-                text = {
-                    Text("${dialog.reason}\n\n${stringResource(R.string.dialog_sms_fallback_body)}")
-                },
-                confirmButton = {
-                    Button(
-                        onClick = viewModel::launchSmsAppFallbackFromDialog,
-                        modifier = Modifier.testTag("dialog_open_sms_fallback_button")
-                    ) {
-                        Text(stringResource(R.string.dialog_open_sms_app))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = viewModel::dismissDialog) {
-                        Text(stringResource(R.string.editor_cancel))
-                    }
-                }
-            )
-        }
         is KackaDialogState.NoLocationPrompt -> {
             AlertDialog(
                 onDismissRequest = viewModel::dismissDialog,
