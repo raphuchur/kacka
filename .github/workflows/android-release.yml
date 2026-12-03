@@ -1,0 +1,171 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      version_name_override:
+        description: "Optionale Versionsnummer (z. B. 1.2.0), sonst automatisch"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: APK bauen & veröffentlichen
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version berechnen
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          RUN_NUMBER="${{ github.run_number }}"
+          OVERRIDE="${{ github.event.inputs.version_name_override }}"
+
+          if [ -n "$OVERRIDE" ]; then
+            VERSION_NAME="${OVERRIDE#v}"
+            TAG_NAME="v${VERSION_NAME}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+            VERSION_NAME="${TAG_NAME#v}"
+          else
+            MAJOR="1"
+            MINOR="0"
+            if [ -f "version.properties" ]; then
+              MAJOR=$(grep -E '^VERSION_MAJOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+              MINOR=$(grep -E '^VERSION_MINOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+            fi
+            VERSION_NAME="${MAJOR}.${MINOR}.${RUN_NUMBER}"
+            TAG_NAME="v${VERSION_NAME}"
+          fi
+
+          echo "version_code=${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Berechnete Version: ${VERSION_NAME} (versionCode=${RUN_NUMBER}, tag=${TAG_NAME})"
+
+      - name: JDK 21 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK einrichten & Lizenzen akzeptieren
+        uses: android-actions/setup-android@v3
+
+      - name: Android SDK-Lizenzen akzeptieren
+        shell: bash
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Gradle-Caching einrichten
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Signatur-Keystore vorbereiten
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
+            echo "build_variant=release" >> "$GITHUB_OUTPUT"
+            echo "gradle_task=:app:assembleRelease" >> "$GITHUB_OUTPUT"
+            echo "apk_source=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "Verwende Release-Signatur aus GitHub Secrets."
+          else
+            if [ -f "debug.keystore.base64" ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=kacka,O=Private,C=DE"
+            fi
+            echo "build_variant=debug" >> "$GITHUB_OUTPUT"
+            echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
+            echo "apk_source=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "Kein Release-Keystore in Secrets hinterlegt – baue signierte Debug-APK mit Projekt-Keystore."
+          fi
+
+      - name: gradlew ausführbar machen
+        shell: bash
+        run: chmod +x ./gradlew
+
+      - name: Android APK kompilieren
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          ./gradlew ${{ steps.signing.outputs.gradle_task }} \
+            -PappVersionCode="${{ steps.version.outputs.version_code }}" \
+            -PappVersionName="${{ steps.version.outputs.version_name }}" \
+            --no-daemon
+
+      - name: APK für Release benennen
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-dist
+          APK_NAME="kacka-v${{ steps.version.outputs.version_name }}.apk"
+          cp "${{ steps.signing.outputs.apk_source }}" "release-dist/${APK_NAME}"
+          echo "apk_path=release-dist/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          ls -lh "release-dist/${APK_NAME}"
+
+      - name: APK als Workflow-Artefakt speichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: kacka-v${{ steps.version.outputs.version_name }}
+          path: ${{ steps.package.outputs.apk_path }}
+          retention-days: 30
+
+      - name: GitHub Release erstellen & APK anhängen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: kacka v${{ steps.version.outputs.version_name }}
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            Automatischer Build aus Commit `${{ github.sha }}`.
+
+            - **Version:** `${{ steps.version.outputs.version_name }}` (`versionCode: ${{ steps.version.outputs.version_code }}`)
+            - **Build-Typ:** `${{ steps.signing.outputs.build_variant }}`
+            - **Installation:** Lade `${{ steps.package.outputs.apk_name }}` herunter und installiere die APK direkt auf deinem Android-Gerät.
+          files: |
+            ${{ steps.package.outputs.apk_path }}

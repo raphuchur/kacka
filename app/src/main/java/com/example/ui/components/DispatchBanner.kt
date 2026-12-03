@@ -72,9 +72,9 @@ fun DispatchStatusBanner(
         Surface(
             color = containerColor,
             contentColor = contentColor,
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
-            tonalElevation = 4.dp,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("dispatch_status_banner")

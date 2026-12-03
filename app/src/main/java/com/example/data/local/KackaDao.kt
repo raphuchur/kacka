@@ -19,6 +19,9 @@ interface KackaDao {
     @Query("SELECT COUNT(*) FROM situations")
     suspend fun countSituations(): Int
 
+    @Query("SELECT COUNT(*) FROM situations WHERE builtInKey = :builtInKey")
+    suspend fun countByBuiltInKey(builtInKey: String): Int
+
     @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM situations")
     suspend fun maxSortOrder(): Int
 

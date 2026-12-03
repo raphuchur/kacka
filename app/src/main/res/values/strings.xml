@@ -28,6 +28,9 @@
     <string name="builtin_dog_title">Mein Hund hat Häufchen gemacht.</string>
     <string name="builtin_dog_subtitle">Standort per SMS an deine feste Kontaktperson</string>
     <string name="builtin_dog_message">Mein Hund hat gerade ein Häufchen gemacht! Hier ist der Standort: {standort}</string>
+    <string name="builtin_self_poop_title">Ich habe Häufchen gemacht.</string>
+    <string name="builtin_self_poop_subtitle">Standort per SMS an deine feste Kontaktperson</string>
+    <string name="builtin_self_poop_message">Ich habe gerade ein Häufchen gemacht! Hier ist der Standort: {standort}</string>
     <string name="builtin_beer_title">Beer Me!</string>
     <string name="builtin_beer_subtitle">Standort &amp; Bier-Aufruf an deine Freundesgruppe</string>
     <string name="builtin_beer_message">Beer Me! Zeit für ein kaltes Bier – komm her, ich bin hier: {standort}</string>
@@ -50,8 +53,8 @@
     <string name="editor_contact_phone">Telefonnummer</string>
     <string name="editor_select_group">Gruppe auswählen</string>
     <string name="editor_no_groups_hint">Noch keine Gruppe angelegt – erstelle zuerst eine unter „Gruppen“.</string>
-    <string name="editor_label_color">Kachel-Farbe</string>
-    <string name="editor_label_icon">Symbol</string>
+    <string name="editor_label_color">Akzentfarbe</string>
+    <string name="editor_label_icon">Emoji</string>
     <string name="editor_save">Speichern</string>
     <string name="editor_cancel">Abbrechen</string>
     <string name="editor_delete">Löschen</string>
@@ -97,6 +100,4 @@
     <string name="dialog_send_without_location">Ohne Standort senden</string>
     <string name="cd_back">Zurück</string>
     <string name="cd_close">Schließen</string>
-    <string name="cd_dog_illustration">Illustration eines fröhlichen Hundes im Park mit Standort-Pin</string>
-    <string name="cd_beer_illustration">Illustration zweier anstoßender Bierkrüge mit Standort-Pin</string>
 </resources>

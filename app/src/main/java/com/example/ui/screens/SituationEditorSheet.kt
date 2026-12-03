@@ -111,7 +111,7 @@ fun SituationEditorSheet(
         mutableStateOf(existing?.groupId ?: groups.firstOrNull()?.group?.id)
     }
     var colorKey by remember(existing?.id) {
-        mutableStateOf(existing?.colorThemeKey ?: "coral")
+        mutableStateOf(existing?.colorThemeKey ?: "earth")
     }
     var iconKey by remember(existing?.id) {
         mutableStateOf(existing?.iconKey ?: "location")
@@ -481,10 +481,9 @@ fun SituationEditorSheet(
                             .testTag("editor_icon_${iconSpec.key}")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = iconSpec.icon,
-                                contentDescription = iconSpec.label,
-                                modifier = Modifier.size(22.dp)
+                            Text(
+                                text = iconSpec.emoji,
+                                style = MaterialTheme.typography.titleLarge
                             )
                         }
                     }

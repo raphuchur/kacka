@@ -21,50 +21,77 @@ class KackaRepository(private val dao: KackaDao) {
 
     suspend fun ensureStarterDataSeeded() {
         seedMutex.withLock {
-            if (dao.countSituations() > 0) return
+            val isFreshInstall = dao.countSituations() == 0
+            var beerCrewId: Long? = null
 
-            val beerCrewId = dao.insertGroup(
-                FriendGroupEntity(
-                    name = "Bier-Crew",
-                    iconKey = "beer"
+            if (isFreshInstall) {
+                beerCrewId = dao.insertGroup(
+                    FriendGroupEntity(
+                        name = "Bier-Crew",
+                        iconKey = "beer"
+                    )
                 )
-            )
+            }
 
-            dao.insertSituation(
-                SituationEntity(
-                    title = "Mein Hund hat Häufchen gemacht.",
-                    subtitle = "Standort (Google Maps) per SMS an deine Kontaktperson",
-                    messageTemplate = "Mein Hund hat gerade ein Häufchen gemacht! Hier ist der Standort: {standort}",
-                    iconKey = "dog",
-                    colorThemeKey = "meadow",
-                    includeLocation = true,
-                    targetType = TargetType.SINGLE_CONTACT,
-                    singleContactName = null,
-                    singleContactPhone = null,
-                    groupId = null,
-                    isBuiltIn = true,
-                    builtInKey = BUILTIN_DOG_POOP,
-                    sortOrder = 0
+            if (dao.countByBuiltInKey(BUILTIN_DOG_POOP) == 0) {
+                dao.insertSituation(
+                    SituationEntity(
+                        title = "Mein Hund hat Häufchen gemacht.",
+                        subtitle = "Standort (Google Maps) per SMS an deine Kontaktperson",
+                        messageTemplate = "Mein Hund hat gerade ein Häufchen gemacht! Hier ist der Standort: {standort}",
+                        iconKey = "dog",
+                        colorThemeKey = "meadow",
+                        includeLocation = true,
+                        targetType = TargetType.SINGLE_CONTACT,
+                        singleContactName = null,
+                        singleContactPhone = null,
+                        groupId = null,
+                        isBuiltIn = true,
+                        builtInKey = BUILTIN_DOG_POOP,
+                        sortOrder = 0
+                    )
                 )
-            )
+            }
 
-            dao.insertSituation(
-                SituationEntity(
-                    title = "Beer Me!",
-                    subtitle = "Standort & Bier-Einladung per SMS an deine Bier-Crew",
-                    messageTemplate = "Beer Me! Zeit für ein kaltes Bier – komm vorbei, ich bin hier: {standort}",
-                    iconKey = "beer",
-                    colorThemeKey = "amber",
-                    includeLocation = true,
-                    targetType = TargetType.GROUP,
-                    singleContactName = null,
-                    singleContactPhone = null,
-                    groupId = beerCrewId,
-                    isBuiltIn = true,
-                    builtInKey = BUILTIN_BEER_ME,
-                    sortOrder = 1
+            if (dao.countByBuiltInKey(BUILTIN_SELF_POOP) == 0) {
+                dao.insertSituation(
+                    SituationEntity(
+                        title = "Ich habe Häufchen gemacht.",
+                        subtitle = "Standort (Google Maps) per SMS an deine Kontaktperson",
+                        messageTemplate = "Ich habe gerade ein Häufchen gemacht! Hier ist der Standort: {standort}",
+                        iconKey = "poop",
+                        colorThemeKey = "earth",
+                        includeLocation = true,
+                        targetType = TargetType.SINGLE_CONTACT,
+                        singleContactName = null,
+                        singleContactPhone = null,
+                        groupId = null,
+                        isBuiltIn = true,
+                        builtInKey = BUILTIN_SELF_POOP,
+                        sortOrder = 1
+                    )
                 )
-            )
+            }
+
+            if (dao.countByBuiltInKey(BUILTIN_BEER_ME) == 0) {
+                dao.insertSituation(
+                    SituationEntity(
+                        title = "Beer Me!",
+                        subtitle = "Standort & Bier-Einladung per SMS an deine Bier-Crew",
+                        messageTemplate = "Beer Me! Zeit für ein kaltes Bier – komm vorbei, ich bin hier: {standort}",
+                        iconKey = "beer",
+                        colorThemeKey = "amber",
+                        includeLocation = true,
+                        targetType = TargetType.GROUP,
+                        singleContactName = null,
+                        singleContactPhone = null,
+                        groupId = beerCrewId,
+                        isBuiltIn = true,
+                        builtInKey = BUILTIN_BEER_ME,
+                        sortOrder = 2
+                    )
+                )
+            }
         }
     }
 
@@ -132,6 +159,7 @@ class KackaRepository(private val dao: KackaDao) {
 
     companion object {
         const val BUILTIN_DOG_POOP = "dog_poop"
+        const val BUILTIN_SELF_POOP = "self_poop"
         const val BUILTIN_BEER_ME = "beer_me"
 
         fun normalizePhoneNumber(raw: String): String {

@@ -198,14 +198,14 @@ private fun FriendGroupCard(
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(26.dp),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("group_card_${groupWithMembers.group.id}")
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -213,15 +213,13 @@ private fun FriendGroupCard(
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.size(46.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = iconSpec.icon,
-                            contentDescription = iconSpec.label,
-                            modifier = Modifier.size(24.dp)
+                        Text(
+                            text = iconSpec.emoji,
+                            style = MaterialTheme.typography.titleLarge
                         )
                     }
                 }
